@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floor Plan Demo</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>2D House Designer - Demo Mode</h1>
+            <div class="view-toggle">
+                <button class="view-btn active" data-view="floorplan">Floor Plan</button>
+                <button class="view-btn" data-view="elevation">Elevation</button>
+            </div>
+        </header>
+
+        <main>
+            <aside class="toolbar">
+                <div class="tool-group">
+                    <h3>Demo Controls</h3>
+                    <button class="action-btn" id="createSimpleHouse">Create Sample House</button>
+                    <button class="action-btn" id="createApartment">Create Apartment</button>
+                    <button class="action-btn" id="clearDemo">Clear Demo</button>
+                </div>
+
+                <div class="tool-group">
+                    <h3>Drawing Tools</h3>
+                    <button class="tool-btn active" data-tool="select" title="Select (V)">
+                        ✓ Select
+                    </button>
+                    <button class="tool-btn" data-tool="wall" title="Wall (W)">
+                        — Wall
+                    </button>
+                    <button class="tool-btn" data-tool="door" title="Door (D)">
+                        ⌐ Door
+                    </button>
+                    <button class="tool-btn" data-tool="window" title="Window (N)">
+                        ⊟ Window
+                    </button>
+                </div>
+
+                <div class="tool-group">
+                    <h3>Shapes</h3>
+                    <button class="tool-btn" data-tool="rectangle" title="Rectangle (R)">
+                        ▭ Rectangle
+                    </button>
+                    <button class="tool-btn" data-tool="circle" title="Circle (C)">
+                        ○ Circle
+                    </button>
+                </div>
+
+                <div class="tool-group">
+                    <h3>Properties</h3>
+                    <div class="property">
+                        <label>Wall Thickness:</label>
+                        <input type="number" id="wallThickness" value="30" min="10" max="100" step="5">
+                        <span>px</span>
+                    </div>
+                    <div class="property">
+                        <label>Color:</label>
+                        <input type="color" id="colorPicker" value="#333333">
+                    </div>
+                </div>
+
+                <div class="tool-group">
+                    <h3>Actions</h3>
+                    <button id="clearBtn" class="action-btn">Clear All</button>
+                    <button id="undoBtn" class="action-btn">Undo</button>
+                    <button id="downloadBtn" class="action-btn">Download PNG</button>
+                </div>
+            </aside>
+
+            <section class="canvas-container">
+                <canvas id="canvas"></canvas>
+                <div class="grid-toggle">
+                    <input type="checkbox" id="gridToggle" checked>
+                    <label for="gridToggle">Show Grid</label>
+                </div>
+            </section>
+
+            <aside class="info-panel">
+                <div class="info-group">
+                    <h3>Drawing Info</h3>
+                    <p>Tool: <span id="currentTool">Select</span></p>
+                    <p>Elements: <span id="elementCount">0</span></p>
+                    <p>Mouse: <span id="mouseCoords">0, 0</span></p>
+                </div>
+                <div class="info-group">
+                    <h3>Demo Notes</h3>
+                    <p style="font-size: 12px; line-height: 1.5; color: #666;">
+                        Click the demo buttons to generate sample floor plans. Then customize them using the drawing tools!
+                    </p>
+                </div>
+                <div class="info-group">
+                    <h3>Keyboard Shortcuts</h3>
+                    <ul>
+                        <li><kbd>V</kbd> - Select</li>
+                        <li><kbd>W</kbd> - Wall</li>
+                        <li><kbd>D</kbd> - Door</li>
+                        <li><kbd>N</kbd> - Window</li>
+                        <li><kbd>R</kbd> - Rectangle</li>
+                        <li><kbd>C</kbd> - Circle</li>
+                        <li><kbd>Del</kbd> - Delete</li>
+                    </ul>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script src="canvas-utils.js"></script>
+    <script src="drawing-engine.js"></script>
+    <script src="app.js"></script>
+    <script>
+        // Demo functionality
+        document.getElementById('createSimpleHouse').addEventListener('click', createSimpleHouse);
+        document.getElementById('createApartment').addEventListener('click', createApartment);
+        document.getElementById('clearDemo').addEventListener('click', () => engine.clearAll());
+
+        function createSimpleHouse() {
+            engine.elements = [];
+            engine.selectedElement = null;
+
+            // Simple rectangular house
+            const wallThickness = 30;
+
+            // Outer walls (40px for exterior)
+            const walls = [
+                // Bottom wall
+                new DrawingElement('wall', 100, 300, {
+                    width: 400,
+                    angle: 0,
+                    color: '#8B7355',
+                    thickness: 40
+                }),
+                // Right wall
+                new DrawingElement('wall', 500, 300, {
+                    width: 300,
+                    angle: Math.PI / 2,
+                    color: '#8B7355',
+                    thickness: 40
+                }),
+                // Top wall
+                new DrawingElement('wall', 500, 100, {
+                    width: 400,
+                    angle: Math.PI,
+                    color: '#8B7355',
+                    thickness: 40
+                }),
+                // Left wall
+                new DrawingElement('wall', 100, 100, {
+                    width: 300,
+                    angle: Math.PI / 2,
+                    color: '#8B7355',
+                    thickness: 40
+                })
+            ];
+
+            // Interior walls (dividing living room from bedroom)
+            const divider = new DrawingElement('wall', 300, 100, {
+                width: 200,
+                angle: Math.PI / 2,
+                color: '#A0826D',
+                thickness: wallThickness
+            });
+
+            // Doors
+            const doors = [
+                new DrawingElement('door', 150, 300, {
+                    width: 50,
+                    angle: 0,
+                    color: '#D2691E',
+                    thickness: wallThickness
+                }),
+                new DrawingElement('door', 300, 100, {
+                    width: 40,
+                    angle: Math.PI / 2,
+                    color: '#D2691E',
+                    thickness: wallThickness
+                })
+            ];
+
+            // Windows
+            const windows = [
+                new DrawingElement('window', 450, 300, {
+                    width: 60,
+                    angle: 0,
+                    color: '#00CCFF',
+                    thickness: wallThickness
+                }),
+                new DrawingElement('window', 500, 200, {
+                    width: 60,
+                    angle: Math.PI / 2,
+                    color: '#00CCFF',
+                    thickness: wallThickness
+                })
+            ];
+
+            // Furniture
+            const bed = new DrawingElement('rectangle', 320, 130, {
+                width: 80,
+                height: 100,
+                color: '#CD853F'
+            });
+
+            const table = new DrawingElement('rectangle', 150, 180, {
+                width: 100,
+                height: 100,
+                color: '#8B4513'
+            });
+
+            engine.elements = [...walls, divider, ...doors, ...windows, bed, table];
+            engine.render();
+            updateElementCount();
+        }
+
+        function createApartment() {
+            engine.elements = [];
+            engine.selectedElement = null;
+
+            // Create a more complex apartment
+            const wallThickness = 30;
+            const walls = [];
+
+            // Main living area
+            walls.push(new DrawingElement('wall', 50, 50, { width: 500, angle: 0, color: '#8B7355', thickness: 40 }));
+            walls.push(new DrawingElement('wall', 550, 50, { width: 400, angle: Math.PI / 2, color: '#8B7355', thickness: 40 }));
+            walls.push(new DrawingElement('wall', 550, 450, { width: 500, angle: Math.PI, color: '#8B7355', thickness: 40 }));
+            walls.push(new DrawingElement('wall', 50, 450, { width: 400, angle: Math.PI / 2, color: '#8B7355', thickness: 40 }));
+
+            // Interior dividers
+            walls.push(new DrawingElement('wall', 300, 50, { width: 150, angle: Math.PI / 2, color: '#A0826D', thickness: wallThickness }));
+            walls.push(new DrawingElement('wall', 150, 200, { width: 150, angle: Math.PI / 2, color: '#A0826D', thickness: wallThickness }));
+
+            // Doors
+            const doors = [
+                new DrawingElement('door', 100, 50, { width: 40, angle: 0, color: '#D2691E', thickness: wallThickness }),
+                new DrawingElement('door', 300, 50, { width: 40, angle: 0, color: '#D2691E', thickness: wallThickness }),
+                new DrawingElement('door', 150, 200, { width: 40, angle: Math.PI / 2, color: '#D2691E', thickness: wallThickness })
+            ];
+
+            // Windows
+            const windows = [
+                new DrawingElement('window', 450, 450, { width: 60, angle: 0, color: '#00CCFF', thickness: wallThickness }),
+                new DrawingElement('window', 550, 300, { width: 60, angle: Math.PI / 2, color: '#00CCFF', thickness: wallThickness })
+            ];
+
+            engine.elements = [...walls, ...doors, ...windows];
+            engine.render();
+            updateElementCount();
+        }
+
+        function updateElementCount() {
+            document.getElementById('elementCount').textContent = engine.elements.length;
+        }
+    </script>
+</body>
+</html>
