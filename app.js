@@ -105,6 +105,9 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'c':
                 selectTool('circle');
                 break;
+            case 'm':
+                selectTool('dimension');
+                break;
             case 'delete':
             case 'backspace':
                 engine.deleteSelected();
@@ -162,7 +165,8 @@ function updateCurrentTool(tool) {
         'door': 'Door',
         'window': 'Window',
         'rectangle': 'Rectangle',
-        'circle': 'Circle'
+        'circle': 'Circle',
+        'dimension': 'Dimension'
     };
     document.getElementById('currentTool').textContent = toolNames[tool] || tool;
 }

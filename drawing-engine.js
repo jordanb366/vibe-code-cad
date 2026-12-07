@@ -26,6 +26,9 @@ class DrawingEngine {
         this.showRuler = false;
         this.nearbySnapPoints = [];
 
+        // Dimension tool
+        this.dimensionTool = new DimensionTool(this);
+
         // Resize canvas to fit container
         CanvasUtils.resizeCanvas(canvas);
 
@@ -52,6 +55,12 @@ class DrawingEngine {
     handleMouseDown(e) {
         let pos = CanvasUtils.getMousePos(this.canvas, e);
         
+        // Handle dimension tool
+        if (this.currentTool === 'dimension') {
+            this.dimensionTool.handleMouseDown(pos);
+            return;
+        }
+
         // Apply smart snapping for walls (snap to wall endpoints)
         if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
             pos = this.smartSnapManager.snapPoint(pos, this.elements);
@@ -79,6 +88,14 @@ class DrawingEngine {
     handleMouseMove(e) {
         let pos = CanvasUtils.getMousePos(this.canvas, e);
         this.nearbySnapPoints = this.measurementSystem.getNearbySnapPoints(pos);
+
+        // Handle dimension tool
+        if (this.currentTool === 'dimension') {
+            this.dimensionTool.handleMouseMove(pos);
+            this.canvas.style.cursor = 'crosshair';
+            this.render();
+            return;
+        }
 
         if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
             // Apply smart snapping for walls (snap to wall endpoints)
@@ -266,6 +283,13 @@ class DrawingEngine {
         this.selectedElement = null;
         this.linePoints = [];
         this.tempPoint = null;
+
+        // Handle dimension tool activation
+        if (tool === 'dimension') {
+            this.dimensionTool.activate();
+        } else {
+            this.dimensionTool.deactivate();
+        }
     }
 
     setView(view) {
@@ -392,6 +416,11 @@ class DrawingEngine {
         // Draw snap guides when near snap points
         if (this.nearbySnapPoints.length > 0 && this.measurementSystem.snapEnabled) {
             this.dimensionAnnotator.drawSnapGuides(this.tempPoint || null, this.nearbySnapPoints);
+        }
+
+        // Draw dimension tool preview
+        if (this.currentTool === 'dimension') {
+            this.dimensionTool.drawPreview(this.ctx);
         }
 
         // Draw preview for rectangle
