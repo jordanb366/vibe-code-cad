@@ -309,13 +309,33 @@ class SmartSnapManager {
         this.ms = measurementSystem;
         this.snapToGrid = true;
         this.snapToElements = true;
-        this.snapThreshold = 10; // pixels
+        this.snapThreshold = 15; // pixels - increased for easier snapping
         this.guidelines = [];
     }
 
-    // Find snap targets for a point
+    // Find snap targets for a point (prioritizes walls/endpoints)
     findSnapTargets(point, elements = []) {
         const targets = [];
+
+        // Snap to wall endpoints first (highest priority for wall drawing)
+        const wallEndpoints = this.getWallEndpoints(elements);
+        wallEndpoints.forEach(endpoint => {
+            const dist = Math.sqrt((endpoint.x - point.x) ** 2 + (endpoint.y - point.y) ** 2);
+            if (dist < this.snapThreshold) {
+                targets.push({
+                    type: 'wallEndpoint',
+                    point: endpoint,
+                    distance: dist,
+                    isWallSnap: true
+                });
+            }
+        });
+
+        // If we found wall endpoints, return only those (highest priority)
+        if (targets.length > 0) {
+            targets.sort((a, b) => a.distance - b.distance);
+            return [targets[0]];
+        }
 
         // Snap to grid
         if (this.snapToGrid) {
@@ -356,6 +376,27 @@ class SmartSnapManager {
 
         // Return closest snap target
         return targets.length > 0 ? targets.sort((a, b) => a.distance - b.distance)[0] : null;
+    }
+
+    // Get all wall endpoints and intersections
+    getWallEndpoints(elements = []) {
+        const endpoints = [];
+        
+        elements.forEach(element => {
+            if (element.type === 'wall' || element.type === 'door' || element.type === 'window') {
+                // Start point
+                endpoints.push({ x: element.x, y: element.y });
+                
+                // End point (calculate based on angle and width/distance)
+                const angle = element.angle || 0;
+                const distance = element.width || 0;
+                const endX = element.x + Math.cos(angle) * distance;
+                const endY = element.y + Math.sin(angle) * distance;
+                endpoints.push({ x: endX, y: endY });
+            }
+        });
+        
+        return endpoints;
     }
 
     // Apply snap to a point

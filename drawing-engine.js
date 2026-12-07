@@ -37,6 +37,11 @@ class DrawingEngine {
         this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
         this.canvas.addEventListener('mouseup', (e) => this.handleMouseUp(e));
         this.canvas.addEventListener('click', (e) => this.handleClick(e));
+        this.canvas.addEventListener('dblclick', (e) => this.handleDoubleClick(e));
+        this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        // ESC key to finish wall drawing
+        window.addEventListener('keydown', (e) => this.handleKeyDown(e));
 
         window.addEventListener('resize', () => {
             CanvasUtils.resizeCanvas(this.canvas);
@@ -46,8 +51,14 @@ class DrawingEngine {
 
     handleMouseDown(e) {
         let pos = CanvasUtils.getMousePos(this.canvas, e);
-        // Apply snapping
-        pos = this.measurementSystem.snapPoint(pos);
+        
+        // Apply smart snapping for walls (snap to wall endpoints)
+        if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
+            pos = this.smartSnapManager.snapPoint(pos, this.elements);
+        } else {
+            pos = this.measurementSystem.snapPoint(pos);
+        }
+        
         this.isDrawing = true;
         this.startPoint = pos;
 
@@ -70,10 +81,12 @@ class DrawingEngine {
         this.nearbySnapPoints = this.measurementSystem.getNearbySnapPoints(pos);
 
         if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
-            // Apply snapping for preview
-            this.tempPoint = this.measurementSystem.snapPoint(pos);
+            // Apply smart snapping for walls (snap to wall endpoints)
+            this.tempPoint = this.smartSnapManager.snapPoint(pos, this.elements);
         } else if (this.currentTool === 'rectangle' || this.currentTool === 'circle') {
             this.tempPoint = pos;
+        } else {
+            this.tempPoint = this.measurementSystem.snapPoint(pos);
         }
 
         // Update cursor
@@ -127,14 +140,41 @@ class DrawingEngine {
                 this.render();
                 return;
             }
+        }
+    }
 
-            // Left-click continues line
-            if (this.linePoints.length >= 2 && e.detail === 2) {
-                // Double-click to finish
+    handleDoubleClick(e) {
+        if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
+            // Double-click to finish and close the line
+            if (this.linePoints.length >= 2) {
                 this.createLineElement();
                 this.linePoints = [];
                 this.tempPoint = null;
                 this.render();
+            }
+        }
+    }
+
+    handleKeyDown(e) {
+        // ESC to finish wall drawing
+        if (e.key === 'Escape' || e.key === 'Esc') {
+            if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
+                if (this.linePoints.length >= 2) {
+                    this.createLineElement();
+                }
+                this.linePoints = [];
+                this.tempPoint = null;
+                this.render();
+            }
+        }
+        
+        // Backspace to remove last point
+        if (e.key === 'Backspace' || e.key === 'Backspace') {
+            if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
+                if (this.linePoints.length > 0) {
+                    this.linePoints.pop();
+                    this.render();
+                }
             }
         }
     }
@@ -269,7 +309,7 @@ class DrawingEngine {
 
         // Draw preview for line tools
         if ((this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') && this.linePoints.length > 0) {
-            this.ctx.strokeStyle = '#ccc';
+            this.ctx.strokeStyle = '#999999';
             this.ctx.lineWidth = this.wallThickness;
             this.ctx.lineCap = 'square';
             this.ctx.setLineDash([10, 10]);
@@ -289,14 +329,17 @@ class DrawingEngine {
                     const measurement = this.measurementSystem.getMeasurement(distance);
                     
                     this.ctx.fillStyle = '#FF6B6B';
-                    this.ctx.font = '11px Arial';
+                    this.ctx.font = '12px Arial';
+                    this.ctx.fontWeight = 'bold';
                     this.ctx.textAlign = 'center';
-                    this.ctx.fillText(measurement, midX, midY - 10);
+                    this.ctx.fillText(measurement, midX, midY - 15);
                 }
             }
 
             // Draw preview to current mouse position
             if (this.tempPoint) {
+                this.ctx.strokeStyle = '#FF9999';
+                this.ctx.lineWidth = this.wallThickness;
                 this.ctx.beginPath();
                 this.ctx.moveTo(this.linePoints[this.linePoints.length - 1].x, this.linePoints[this.linePoints.length - 1].y);
                 this.ctx.lineTo(this.tempPoint.x, this.tempPoint.y);
@@ -311,10 +354,36 @@ class DrawingEngine {
                     
                     this.ctx.setLineDash([]);
                     this.ctx.fillStyle = '#FF9999';
-                    this.ctx.font = '11px Arial';
+                    this.ctx.font = '12px Arial';
+                    this.ctx.fontWeight = 'bold';
                     this.ctx.textAlign = 'center';
-                    this.ctx.fillText(measurement, midX, midY - 10);
+                    this.ctx.fillText(measurement, midX, midY - 15);
                 }
+            }
+
+            // Draw points as circles for visual feedback
+            this.ctx.setLineDash([]);
+            this.ctx.fillStyle = '#FF6B6B';
+            for (let i = 0; i < this.linePoints.length; i++) {
+                this.ctx.beginPath();
+                this.ctx.arc(this.linePoints[i].x, this.linePoints[i].y, 6, 0, Math.PI * 2);
+                this.ctx.fill();
+                
+                // Draw point number for clarity
+                this.ctx.fillStyle = '#FFFFFF';
+                this.ctx.font = 'bold 10px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'middle';
+                this.ctx.fillText(i + 1, this.linePoints[i].x, this.linePoints[i].y);
+                this.ctx.fillStyle = '#FF6B6B';
+            }
+
+            // Draw temp point indicator
+            if (this.tempPoint) {
+                this.ctx.fillStyle = '#FF9999';
+                this.ctx.beginPath();
+                this.ctx.arc(this.tempPoint.x, this.tempPoint.y, 5, 0, Math.PI * 2);
+                this.ctx.fill();
             }
 
             this.ctx.setLineDash([]);
