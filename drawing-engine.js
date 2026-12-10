@@ -61,9 +61,29 @@ class DrawingEngine {
             return;
         }
 
+        // Eraser removes the object under the cursor
+        if (this.currentTool === 'eraser') {
+            const target = this.getElementAt(pos);
+            if (target) {
+                this.removeElement(target);
+            }
+            return;
+        }
+
+        // Select uses the raw cursor position so snapping doesn't offset hit-testing
+        if (this.currentTool === 'select') {
+            this.clearSelection();
+            this.selectedElement = this.getElementAt(pos);
+            if (this.selectedElement) {
+                this.selectedElement.selected = true;
+            }
+            this.render();
+            return;
+        }
+
         // Apply smart snapping for walls (snap to wall endpoints)
         if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
-            pos = this.smartSnapManager.snapPoint(pos, this.elements);
+            pos = this.smartSnapManager.snapPoint(pos, this.getVisibleElements());
         } else {
             pos = this.measurementSystem.snapPoint(pos);
         }
@@ -71,15 +91,8 @@ class DrawingEngine {
         this.isDrawing = true;
         this.startPoint = pos;
 
-        if (this.currentTool === 'select') {
-            this.selectedElement = this.getElementAt(pos);
-            if (this.selectedElement) {
-                this.selectedElement.selected = true;
-            }
-        } else if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
+        if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
             this.linePoints.push(pos);
-        } else if (this.currentTool === 'rectangle' || this.currentTool === 'circle') {
-            // Will be drawn on mouse up
         }
 
         this.render();
@@ -99,7 +112,7 @@ class DrawingEngine {
 
         if (this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') {
             // Apply smart snapping for walls (snap to wall endpoints)
-            this.tempPoint = this.smartSnapManager.snapPoint(pos, this.elements);
+            this.tempPoint = this.smartSnapManager.snapPoint(pos, this.getVisibleElements());
         } else if (this.currentTool === 'rectangle' || this.currentTool === 'circle') {
             this.tempPoint = pos;
         } else {
@@ -110,6 +123,10 @@ class DrawingEngine {
         if (this.currentTool === 'select') {
             const element = this.getElementAt(pos);
             this.canvas.style.cursor = element ? 'grab' : 'default';
+        } else if (this.currentTool === 'eraser') {
+            const element = this.getElementAt(pos);
+            this.canvas.style.cursor = element ? 'pointer' : 'not-allowed';
+            this.setHoveredElement(element);
         } else {
             this.canvas.style.cursor = 'crosshair';
         }
@@ -134,6 +151,17 @@ class DrawingEngine {
                 color: this.color
             });
             this.addElement(element);
+        } else if (DrawingElement.PATTERN_TYPES.includes(this.currentTool) && this.isDrawing && this.startPoint) {
+            const end = this.measurementSystem.snapPoint(pos);
+            const width = Math.abs(end.x - this.startPoint.x);
+            const height = Math.abs(end.y - this.startPoint.y);
+
+            if (width >= 10 && height >= 10) {
+                this.addElement(new DrawingElement(this.currentTool, Math.min(this.startPoint.x, end.x), Math.min(this.startPoint.y, end.y), {
+                    width,
+                    height
+                }));
+            }
         }
 
         this.isDrawing = false;
@@ -213,30 +241,60 @@ class DrawingEngine {
         }
     }
 
+    // Floor plan and elevation drawings are kept separate; only the active view's elements are shown
+    getVisibleElements() {
+        return this.elements.filter(element => element.view === this.view);
+    }
+
     getElementAt(point) {
-        for (let i = this.elements.length - 1; i >= 0; i--) {
-            if (this.elements[i].contains(point)) {
-                return this.elements[i];
+        const visible = this.getVisibleElements();
+        for (let i = visible.length - 1; i >= 0; i--) {
+            if (visible[i].contains(point)) {
+                return visible[i];
             }
         }
         return null;
     }
 
     addElement(element) {
+        element.view = this.view;
         this.saveHistory();
         this.elements.push(element);
     }
 
+    clearSelection() {
+        if (this.selectedElement) {
+            this.selectedElement.selected = false;
+        }
+        this.selectedElement = null;
+    }
+
+    setHoveredElement(element) {
+        if (this.hoveredElement === element) return;
+        this.hoveredElement = element;
+    }
+
+    removeElement(element) {
+        const index = this.elements.indexOf(element);
+        if (index === -1) return false;
+
+        this.saveHistory();
+        this.elements.splice(index, 1);
+        if (this.selectedElement === element) {
+            this.selectedElement = null;
+        }
+        if (this.hoveredElement === element) {
+            this.hoveredElement = null;
+        }
+        this.render();
+        return true;
+    }
+
     deleteSelected() {
         if (this.selectedElement) {
-            this.saveHistory();
-            const index = this.elements.indexOf(this.selectedElement);
-            if (index > -1) {
-                this.elements.splice(index, 1);
-            }
-            this.selectedElement = null;
-            this.render();
+            return this.removeElement(this.selectedElement);
         }
+        return false;
     }
 
     clearAll() {
@@ -251,18 +309,24 @@ class DrawingEngine {
 
     undo() {
         if (this.history.length > 0) {
-            this.elements = JSON.parse(this.history.pop());
             this.selectedElement = null;
+            this.hoveredElement = null;
 
             // Reconstruct elements from JSON
-            this.elements = this.elements.map(data => {
-                const element = new DrawingElement(data.type, data.x, data.y, {
-                    width: data.width,
-                    height: data.height,
-                    angle: data.angle,
-                    color: data.color,
-                    thickness: data.thickness
-                });
+            this.elements = JSON.parse(this.history.pop()).map(data => {
+                let element;
+                if (data.type === 'dimension') {
+                    element = new DimensionElement(data.x1, data.y1, data.x2, data.y2, this.measurementSystem);
+                } else {
+                    element = new DrawingElement(data.type, data.x, data.y, {
+                        width: data.width,
+                        height: data.height,
+                        angle: data.angle,
+                        color: data.color,
+                        thickness: data.thickness
+                    });
+                }
+                element.view = data.view || 'floorplan';
                 element.id = data.id;
                 return element;
             });
@@ -280,7 +344,8 @@ class DrawingEngine {
 
     setTool(tool) {
         this.currentTool = tool;
-        this.selectedElement = null;
+        this.clearSelection();
+        this.hoveredElement = null;
         this.linePoints = [];
         this.tempPoint = null;
 
@@ -294,8 +359,13 @@ class DrawingEngine {
 
     setView(view) {
         this.view = view;
-        this.selectedElement = null;
+        this.clearSelection();
+        this.hoveredElement = null;
         this.linePoints = [];
+        this.tempPoint = null;
+        this.dimensionTool.firstPoint = null;
+        this.dimensionTool.previewPoint = null;
+        this.render();
     }
 
     setWallThickness(thickness) {
@@ -329,7 +399,12 @@ class DrawingEngine {
         }
 
         // Draw all elements
-        this.elements.forEach(element => element.draw(this.ctx));
+        this.getVisibleElements().forEach(element => element.draw(this.ctx));
+
+        // Highlight the object the eraser would remove
+        if (this.currentTool === 'eraser' && this.hoveredElement) {
+            this.drawEraserHighlight(this.hoveredElement);
+        }
 
         // Draw preview for line tools
         if ((this.currentTool === 'wall' || this.currentTool === 'door' || this.currentTool === 'window') && this.linePoints.length > 0) {
@@ -424,6 +499,26 @@ class DrawingEngine {
         }
 
         // Draw preview for rectangle
+        if (DrawingElement.PATTERN_TYPES.includes(this.currentTool) && this.isDrawing && this.startPoint && this.tempPoint) {
+            const snapped = this.measurementSystem.snapPoint(this.tempPoint);
+            this.ctx.strokeStyle = '#999';
+            this.ctx.lineWidth = 2;
+            this.ctx.setLineDash([10, 10]);
+            this.ctx.strokeRect(this.startPoint.x, this.startPoint.y, snapped.x - this.startPoint.x, snapped.y - this.startPoint.y);
+            this.ctx.setLineDash([]);
+
+            if (this.showDimensions) {
+                const width = this.measurementSystem.getMeasurement(Math.abs(snapped.x - this.startPoint.x));
+                const height = this.measurementSystem.getMeasurement(Math.abs(snapped.y - this.startPoint.y));
+                this.ctx.fillStyle = '#FF6B6B';
+                this.ctx.font = '11px Arial';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(`W: ${width} H: ${height}`,
+                    (this.startPoint.x + snapped.x) / 2,
+                    (this.startPoint.y + snapped.y) / 2);
+            }
+        }
+
         if (this.currentTool === 'rectangle' && this.isDrawing && this.startPoint && this.tempPoint) {
             this.ctx.strokeStyle = '#ccc';
             this.ctx.lineWidth = 2;
@@ -481,6 +576,35 @@ class DrawingEngine {
         this.drawInstructions();
     }
 
+    drawEraserHighlight(element) {
+        this.ctx.save();
+        this.ctx.strokeStyle = '#E53935';
+        this.ctx.lineWidth = 3;
+        this.ctx.setLineDash([6, 4]);
+
+        if (element.type === 'circle') {
+            this.ctx.beginPath();
+            this.ctx.arc(element.x, element.y, element.width / 2 + 4, 0, Math.PI * 2);
+            this.ctx.stroke();
+        } else if (element.type === 'wall' || element.type === 'door' || element.type === 'window') {
+            this.ctx.globalAlpha = 0.5;
+            this.ctx.lineWidth = Math.max(element.thickness, 8);
+            this.ctx.beginPath();
+            this.ctx.moveTo(element.x, element.y);
+            this.ctx.lineTo(element.x + element.width * Math.cos(element.angle), element.y + element.width * Math.sin(element.angle));
+            this.ctx.stroke();
+        } else if (element.type === 'dimension') {
+            this.ctx.beginPath();
+            this.ctx.moveTo(element.x1, element.y1);
+            this.ctx.lineTo(element.x2, element.y2);
+            this.ctx.stroke();
+        } else {
+            this.ctx.strokeRect(element.x - 4, element.y - 4, element.width + 8, element.height + 8);
+        }
+
+        this.ctx.restore();
+    }
+
     drawInstructions() {
         this.ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
         this.ctx.font = 'bold 14px Arial';
@@ -501,6 +625,20 @@ class DrawingEngine {
                 break;
             case 'select':
                 instruction = 'Click an element to select it.';
+                break;
+            case 'eraser':
+                instruction = 'Click an object to remove it. Undo (Ctrl/Cmd+Z) restores it.';
+                break;
+            case 'brick':
+            case 'siding':
+            case 'shingle':
+                instruction = 'Click and drag to fill an area with this material.';
+                break;
+            case 'roof':
+                instruction = 'Click and drag to draw a shingled gable roof.';
+                break;
+            case 'dimension':
+                instruction = 'Click two points. Points near shape edges snap automatically.';
                 break;
         }
 

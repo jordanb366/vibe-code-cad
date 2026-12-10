@@ -104,7 +104,12 @@ class DrawingElement {
         this.color = properties.color || '#333333';
         this.thickness = properties.thickness || 30;
         this.selected = false;
+        this.view = properties.view || 'floorplan';
         this.id = Date.now() + Math.random();
+    }
+
+    static get PATTERN_TYPES() {
+        return ['brick', 'siding', 'shingle', 'roof'];
     }
 
     draw(ctx) {
@@ -123,6 +128,14 @@ class DrawingElement {
                 break;
             case 'circle':
                 this.drawCircle(ctx);
+                break;
+            case 'brick':
+            case 'siding':
+            case 'shingle':
+                this.drawMaterial(ctx, this.type, this.x, this.y, this.width, this.height);
+                break;
+            case 'roof':
+                this.drawRoof(ctx);
                 break;
         }
 
@@ -198,6 +211,112 @@ class DrawingElement {
         ctx.strokeRect(this.x, this.y, this.width, this.height);
     }
 
+    drawMaterial(ctx, kind, x, y, w, h) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+
+        if (kind === 'brick') {
+            this.drawBrickPattern(ctx, x, y, w, h);
+        } else if (kind === 'siding') {
+            this.drawSidingPattern(ctx, x, y, w, h);
+        } else {
+            this.drawShinglePattern(ctx, x, y, w, h);
+        }
+
+        ctx.restore();
+
+        ctx.strokeStyle = '#444444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, w, h);
+    }
+
+    drawBrickPattern(ctx, x, y, w, h) {
+        const brickW = 30;
+        const brickH = 12;
+        const mortar = 2;
+
+        ctx.fillStyle = '#D9D2C5';
+        ctx.fillRect(x, y, w, h);
+
+        ctx.fillStyle = '#B5523B';
+        for (let row = 0, py = y; py < y + h; row++, py += brickH) {
+            const offset = row % 2 === 0 ? 0 : -brickW / 2;
+            for (let px = x + offset; px < x + w; px += brickW) {
+                ctx.fillRect(px + mortar / 2, py + mortar / 2, brickW - mortar, brickH - mortar);
+            }
+        }
+    }
+
+    drawSidingPattern(ctx, x, y, w, h) {
+        const boardH = 14;
+
+        ctx.fillStyle = '#C9D6DF';
+        ctx.fillRect(x, y, w, h);
+
+        for (let py = y; py < y + h; py += boardH) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+            ctx.fillRect(x, py + boardH - 3, w, 3);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+            ctx.fillRect(x, py, w, 1);
+        }
+    }
+
+    drawShinglePattern(ctx, x, y, w, h) {
+        const shingleW = 24;
+        const shingleH = 14;
+
+        ctx.fillStyle = '#4A3B35';
+        ctx.fillRect(x, y, w, h);
+
+        ctx.strokeStyle = '#2B211D';
+        ctx.lineWidth = 1;
+        for (let row = 0, py = y; py < y + h; row++, py += shingleH) {
+            const offset = row % 2 === 0 ? 0 : -shingleW / 2;
+            for (let px = x + offset; px < x + w; px += shingleW) {
+                ctx.fillStyle = (Math.floor(px / shingleW) + row) % 2 === 0 ? '#6B5A50' : '#5E4E45';
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(px + shingleW, py);
+                ctx.lineTo(px + shingleW, py + shingleH - shingleW / 4);
+                ctx.quadraticCurveTo(px + shingleW / 2, py + shingleH + shingleW / 6, px, py + shingleH - shingleW / 4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            }
+        }
+    }
+
+    getRoofPoints() {
+        return [
+            { x: this.x, y: this.y + this.height },
+            { x: this.x + this.width / 2, y: this.y },
+            { x: this.x + this.width, y: this.y + this.height }
+        ];
+    }
+
+    drawRoof(ctx) {
+        const points = this.getRoofPoints();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        points.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.clip();
+        this.drawShinglePattern(ctx, this.x, this.y, this.width, this.height);
+        ctx.restore();
+
+        ctx.strokeStyle = '#2B211D';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(points[0].x, points[0].y);
+        points.slice(1).forEach(p => ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+        ctx.stroke();
+    }
+
     drawCircle(ctx) {
         ctx.strokeStyle = this.color;
         ctx.lineWidth = 2;
@@ -268,6 +387,24 @@ class DrawingElement {
             );
 
             return dist < this.thickness / 2 + margin;
+        }
+
+        if (this.type === 'roof') {
+            const [left, apex, right] = this.getRoofPoints();
+            const edgeDistance = Math.min(
+                this.pointToLineDistance(point, left, apex),
+                this.pointToLineDistance(point, apex, right),
+                this.pointToLineDistance(point, left, right)
+            );
+            if (edgeDistance < margin) return true;
+
+            const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+            const d1 = sign(point, left, apex);
+            const d2 = sign(point, apex, right);
+            const d3 = sign(point, right, left);
+            const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+            const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+            return !(hasNeg && hasPos);
         }
 
         return CanvasUtils.isPointInRect(point, {

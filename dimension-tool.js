@@ -165,40 +165,140 @@ class DimensionTool {
         this.isActive = false;
         this.firstPoint = null;
         this.previewPoint = null;
+        this.firstPointSnapped = false;
+        this.previewPointSnapped = false;
     }
 
     activate() {
         this.isActive = true;
         this.firstPoint = null;
         this.previewPoint = null;
+        this.firstPointSnapped = false;
+        this.previewPointSnapped = false;
     }
 
     deactivate() {
         this.isActive = false;
         this.firstPoint = null;
         this.previewPoint = null;
+        this.firstPointSnapped = false;
+        this.previewPointSnapped = false;
     }
 
     handleMouseDown(point) {
         if (!this.isActive) return;
 
+        const snapped = this.getSnappedPoint(point);
         if (this.firstPoint === null) {
-            this.firstPoint = point;
+            this.firstPoint = snapped.point;
+            this.firstPointSnapped = snapped.snappedToElement;
         } else {
             // Create dimension
-            this.createDimension(this.firstPoint, point);
+            this.createDimension(this.firstPoint, snapped.point);
             this.firstPoint = null;
             this.previewPoint = null;
+            this.firstPointSnapped = false;
         }
 
         this.drawingEngine.render();
     }
 
     handleMouseMove(point) {
-        if (!this.isActive || this.firstPoint === null) return;
+        if (!this.isActive) return;
 
-        this.previewPoint = point;
+        const snapped = this.getSnappedPoint(point);
+        this.previewPoint = snapped.point;
+        this.previewPointSnapped = snapped.snappedToElement;
         this.drawingEngine.render();
+    }
+
+    getSnappedPoint(point) {
+        const measurementSystem = this.drawingEngine.measurementSystem;
+        if (!measurementSystem.snapEnabled) {
+            return { point, snappedToElement: false };
+        }
+
+        const threshold = this.drawingEngine.smartSnapManager.snapThreshold;
+        let closestPoint = null;
+        let closestDistance = threshold;
+
+        this.drawingEngine.getVisibleElements().forEach(element => {
+            const candidates = this.getElementSnapPoints(point, element);
+            candidates.forEach(candidate => {
+                const distance = Math.hypot(candidate.x - point.x, candidate.y - point.y);
+                if (distance < closestDistance) {
+                    closestPoint = candidate;
+                    closestDistance = distance;
+                }
+            });
+        });
+
+        if (closestPoint) {
+            return { point: closestPoint, snappedToElement: true };
+        }
+
+        return {
+            point: measurementSystem.snapPoint(point),
+            snappedToElement: false
+        };
+    }
+
+    getElementSnapPoints(point, element) {
+        if (element.type === 'wall' || element.type === 'door' || element.type === 'window') {
+            const end = {
+                x: element.x + element.width * Math.cos(element.angle),
+                y: element.y + element.width * Math.sin(element.angle)
+            };
+            return [this.closestPointOnSegment(point, { x: element.x, y: element.y }, end)];
+        }
+
+        if (element.type === 'rectangle' || ['brick', 'siding', 'shingle'].includes(element.type)) {
+            const left = Math.min(element.x, element.x + element.width);
+            const right = Math.max(element.x, element.x + element.width);
+            const top = Math.min(element.y, element.y + element.height);
+            const bottom = Math.max(element.y, element.y + element.height);
+            const corners = [
+                { x: left, y: top },
+                { x: right, y: top },
+                { x: right, y: bottom },
+                { x: left, y: bottom }
+            ];
+            return corners.map((corner, index) =>
+                this.closestPointOnSegment(point, corner, corners[(index + 1) % corners.length])
+            );
+        }
+
+        if (element.type === 'roof') {
+            const corners = element.getRoofPoints();
+            return corners.map((corner, index) =>
+                this.closestPointOnSegment(point, corner, corners[(index + 1) % corners.length])
+            );
+        }
+
+        if (element.type === 'circle') {
+            const radius = Math.abs(element.width) / 2;
+            const angle = Math.atan2(point.y - element.y, point.x - element.x);
+            return [{
+                x: element.x + radius * Math.cos(angle || 0),
+                y: element.y + radius * Math.sin(angle || 0)
+            }];
+        }
+
+        return [];
+    }
+
+    closestPointOnSegment(point, start, end) {
+        const dx = end.x - start.x;
+        const dy = end.y - start.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const projection = lengthSquared === 0
+            ? 0
+            : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+
+        return {
+            x: start.x + projection * dx,
+            y: start.y + projection * dy
+        };
     }
 
     createDimension(point1, point2) {
@@ -210,6 +310,7 @@ class DimensionTool {
             this.drawingEngine.measurementSystem
         );
 
+        dimension.view = this.drawingEngine.view;
         this.drawingEngine.saveHistory();
         this.drawingEngine.elements.push(dimension);
     }
@@ -233,12 +334,12 @@ class DimensionTool {
         tempDimension.color = originalColor;
 
         // Draw point indicators
-        ctx.fillStyle = '#0066CC';
+        ctx.fillStyle = this.firstPointSnapped ? '#16A34A' : '#0066CC';
         ctx.beginPath();
         ctx.arc(this.firstPoint.x, this.firstPoint.y, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = '#CCCCCC';
+        ctx.fillStyle = this.previewPointSnapped ? '#16A34A' : '#CCCCCC';
         ctx.beginPath();
         ctx.arc(this.previewPoint.x, this.previewPoint.y, 5, 0, Math.PI * 2);
         ctx.fill();
@@ -246,7 +347,7 @@ class DimensionTool {
 
     getStatus() {
         if (!this.isActive) return 'Dimension: Not active';
-        if (this.firstPoint === null) return 'Dimension: Click first point';
-        return 'Dimension: Click second point';
+        if (this.firstPoint === null) return 'Dimension: Click points near shape edges to snap';
+        return 'Dimension: Click second point near a shape edge to snap';
     }
 }

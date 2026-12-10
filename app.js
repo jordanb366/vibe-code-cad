@@ -20,6 +20,14 @@ document.addEventListener('DOMContentLoaded', () => {
             document.querySelectorAll('.view-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             engine.setView(btn.dataset.view);
+            document.body.dataset.view = btn.dataset.view;
+
+            // Material tools only exist in the elevation view
+            const activeTool = document.querySelector('.tool-btn.active');
+            if (activeTool && activeTool.offsetParent === null) {
+                selectTool('select');
+            }
+            updateElementCount();
         });
     });
 
@@ -33,6 +41,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // Action buttons
+    document.getElementById('deleteBtn').addEventListener('click', () => {
+        engine.deleteSelected();
+        updateElementCount();
+    });
+
     document.getElementById('clearBtn').addEventListener('click', () => {
         engine.clearAll();
     });
@@ -108,6 +121,21 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'm':
                 selectTool('dimension');
                 break;
+            case 'e':
+                selectTool('eraser');
+                break;
+            case 'b':
+                selectTool('brick');
+                break;
+            case 's':
+                if (!e.ctrlKey && !e.metaKey) selectTool('siding');
+                break;
+            case 'h':
+                selectTool('shingle');
+                break;
+            case 'g':
+                selectTool('roof');
+                break;
             case 'delete':
             case 'backspace':
                 engine.deleteSelected();
@@ -144,13 +172,14 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateMeasurementInfo, 1000);
 
     // Initial state
+    document.body.dataset.view = 'floorplan';
     updateCurrentTool('select');
     updateMeasurementInfo();
 });
 
 function selectTool(tool) {
     const btn = document.querySelector(`.tool-btn[data-tool="${tool}"]`);
-    if (btn) {
+    if (btn && btn.offsetParent !== null) {
         document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         engine.setTool(tool);
@@ -166,14 +195,19 @@ function updateCurrentTool(tool) {
         'window': 'Window',
         'rectangle': 'Rectangle',
         'circle': 'Circle',
-        'dimension': 'Dimension'
+        'dimension': 'Dimension',
+        'eraser': 'Eraser',
+        'brick': 'Brick',
+        'siding': 'Siding',
+        'shingle': 'Shingles',
+        'roof': 'Gable Roof'
     };
     document.getElementById('currentTool').textContent = toolNames[tool] || tool;
 }
 
 function updateElementCount() {
     if (engine) {
-        document.getElementById('elementCount').textContent = engine.elements.length;
+        document.getElementById('elementCount').textContent = engine.getVisibleElements().length;
     }
 }
 

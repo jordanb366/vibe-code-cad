@@ -77,6 +77,14 @@ main {
     margin-bottom: 20px;
 }
 
+.elevation-only {
+    display: none;
+}
+
+body[data-view="elevation"] .elevation-only {
+    display: block;
+}
+
 .tool-group h3 {
     font-size: 12px;
     text-transform: uppercase;

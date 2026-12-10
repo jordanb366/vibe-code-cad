@@ -32,6 +32,25 @@
                     <button class="tool-btn" data-tool="window" title="Window (N)">
                         ⊟ Window
                     </button>
+                    <button class="tool-btn" data-tool="eraser" title="Eraser (E) - click an object to remove it">
+                        🧽 Eraser
+                    </button>
+                </div>
+
+                <div class="tool-group elevation-only">
+                    <h3>Elevation Materials</h3>
+                    <button class="tool-btn" data-tool="brick" title="Brick (B)">
+                        🧱 Brick
+                    </button>
+                    <button class="tool-btn" data-tool="siding" title="Siding (S)">
+                        ☰ Siding
+                    </button>
+                    <button class="tool-btn" data-tool="shingle" title="Shingles (H)">
+                        ◠ Shingles
+                    </button>
+                    <button class="tool-btn" data-tool="roof" title="Gable Roof (G)">
+                        ⌂ Gable Roof
+                    </button>
                 </div>
 
                 <div class="tool-group">
@@ -99,6 +118,7 @@
 
                 <div class="tool-group">
                     <h3>Actions</h3>
+                    <button id="deleteBtn" class="action-btn">Delete Selected</button>
                     <button id="clearBtn" class="action-btn">Clear All</button>
                     <button id="undoBtn" class="action-btn">Undo</button>
                     <button id="downloadBtn" class="action-btn">Download PNG</button>
@@ -136,6 +156,11 @@
                         <li><kbd>N</kbd> - Window</li>
                         <li><kbd>R</kbd> - Rectangle</li>
                         <li><kbd>C</kbd> - Circle</li>
+                        <li><kbd>E</kbd> - Eraser</li>
+                        <li><kbd>B</kbd> - Brick (Elevation)</li>
+                        <li><kbd>S</kbd> - Siding (Elevation)</li>
+                        <li><kbd>H</kbd> - Shingles (Elevation)</li>
+                        <li><kbd>G</kbd> - Gable Roof (Elevation)</li>
                         <li><kbd>Del</kbd> - Delete selected</li>
                         <li><kbd>Z</kbd> - Undo</li>
                     </ul>
