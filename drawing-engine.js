@@ -12,7 +12,7 @@ class DrawingEngine {
         this.view = 'floorplan';
 
         this.wallThickness = 30;
-        this.color = '#333333';
+        this.color = '#000000';
 
         // For line drawing
         this.linePoints = [];
@@ -388,18 +388,112 @@ class DrawingEngine {
         link.click();
     }
 
+    // Renders only the drawing (no grid, guides, hints or selection) and returns it cropped to its content
+    captureForPrint(margin = 30) {
+        const previousSelection = this.selectedElement;
+        const wasSelected = previousSelection ? previousSelection.selected : false;
+        if (previousSelection) previousSelection.selected = false;
+
+        this.printMode = true;
+        this.render();
+        const { width, height } = this.canvas;
+        const pixels = this.ctx.getImageData(0, 0, width, height).data;
+
+        let minX = width, minY = height, maxX = -1, maxY = -1;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const i = (y * width + x) * 4;
+                if (pixels[i + 3] > 0 && (pixels[i] < 250 || pixels[i + 1] < 250 || pixels[i + 2] < 250)) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        let result = null;
+        if (maxX >= 0) {
+            const sx = Math.max(0, minX - margin);
+            const sy = Math.max(0, minY - margin);
+            const sw = Math.min(width, maxX + margin) - sx;
+            const sh = Math.min(height, maxY + margin) - sy;
+            const output = document.createElement('canvas');
+            output.width = sw;
+            output.height = sh;
+            output.getContext('2d').drawImage(this.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+            result = output.toDataURL('image/png');
+        }
+
+        this.printMode = false;
+        if (previousSelection) previousSelection.selected = wasSelected;
+        this.render();
+        return result;
+    }
+
+    printDrawing(title) {
+        const image = this.captureForPrint();
+        if (!image) {
+            alert('Nothing to print yet. Draw something first.');
+            return;
+        }
+
+        const viewName = this.view === 'elevation' ? 'Elevation' : 'Floor Plan';
+        const unit = this.measurementSystem.unitScales[this.measurementSystem.unit].label;
+        const scaleNote = `Units: ${unit} | Scaled to fit page`;
+        const safeTitle = String(title || 'House Plan').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+        document.body.appendChild(frame);
+
+        const doc = frame.contentDocument;
+        doc.open();
+        doc.write(`<!DOCTYPE html><html><head><title>${safeTitle}</title><style>
+            @page { size: landscape; margin: 0.5in; }
+            html, body { margin: 0; height: 100%; font-family: Arial, sans-serif; color: #000; }
+            .sheet { box-sizing: border-box; height: calc(100vh - 2px); border: 2px solid #000; display: flex; flex-direction: column; }
+            .drawing { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+            .drawing img { width: 100%; height: 100%; object-fit: contain; }
+            .title-block { display: flex; justify-content: space-between; border-top: 2px solid #000; padding: 6px 12px; font-size: 12px; }
+            .title-block strong { font-size: 14px; }
+        </style></head><body><div class="sheet">
+            <div class="drawing"><img id="plan" src="${image}"></div>
+            <div class="title-block">
+                <div><strong>${safeTitle}</strong><br>${viewName}</div>
+                <div>${scaleNote}</div>
+                <div>${new Date().toLocaleDateString()}</div>
+            </div></div></body></html>`);
+        doc.close();
+
+        const cleanup = () => setTimeout(() => frame.remove(), 1000);
+        const img = doc.getElementById('plan');
+        const startPrint = () => {
+            frame.contentWindow.focus();
+            frame.contentWindow.addEventListener('afterprint', cleanup);
+            frame.contentWindow.print();
+        };
+        if (img.complete) {
+            startPrint();
+        } else {
+            img.onload = startPrint;
+        }
+    }
+
     render() {
         // Clear canvas
         this.ctx.fillStyle = '#ffffff';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
         // Draw grid
-        if (this.showGrid) {
+        if (this.showGrid && !this.printMode) {
             CanvasUtils.drawGrid(this.ctx, this.canvas.width, this.canvas.height);
         }
 
         // Draw all elements
         this.getVisibleElements().forEach(element => element.draw(this.ctx));
+
+        if (this.printMode) return;
 
         // Highlight the object the eraser would remove
         if (this.currentTool === 'eraser' && this.hoveredElement) {
@@ -631,6 +725,7 @@ class DrawingEngine {
                 break;
             case 'brick':
             case 'siding':
+            case 'vsiding':
             case 'shingle':
                 instruction = 'Click and drag to fill an area with this material.';
                 break;

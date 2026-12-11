@@ -109,7 +109,7 @@ class DrawingElement {
     }
 
     static get PATTERN_TYPES() {
-        return ['brick', 'siding', 'shingle', 'roof'];
+        return ['brick', 'siding', 'vsiding', 'shingle', 'roof'];
     }
 
     draw(ctx) {
@@ -131,6 +131,7 @@ class DrawingElement {
                 break;
             case 'brick':
             case 'siding':
+            case 'vsiding':
             case 'shingle':
                 this.drawMaterial(ctx, this.type, this.x, this.y, this.width, this.height);
                 break;
@@ -175,8 +176,8 @@ class DrawingElement {
         const midY = (this.y + endY) / 2;
         const radius = this.width / 2;
 
-        ctx.strokeStyle = '#999';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(midX, midY, radius, this.angle, this.angle + Math.PI / 2);
         ctx.stroke();
@@ -195,8 +196,8 @@ class DrawingElement {
         ctx.stroke();
 
         // Window panes
-        ctx.strokeStyle = '#00aaff';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1.5;
         const paneX = this.x + (this.width / 2) * Math.cos(this.angle);
         const paneY = this.y + (this.width / 2) * Math.sin(this.angle);
         ctx.beginPath();
@@ -221,13 +222,15 @@ class DrawingElement {
             this.drawBrickPattern(ctx, x, y, w, h);
         } else if (kind === 'siding') {
             this.drawSidingPattern(ctx, x, y, w, h);
+        } else if (kind === 'vsiding') {
+            this.drawVerticalSidingPattern(ctx, x, y, w, h);
         } else {
             this.drawShinglePattern(ctx, x, y, w, h);
         }
 
         ctx.restore();
 
-        ctx.strokeStyle = '#444444';
+        ctx.strokeStyle = '#000000';
         ctx.lineWidth = 2;
         ctx.strokeRect(x, y, w, h);
     }
@@ -235,57 +238,85 @@ class DrawingElement {
     drawBrickPattern(ctx, x, y, w, h) {
         const brickW = 30;
         const brickH = 12;
-        const mortar = 2;
 
-        ctx.fillStyle = '#D9D2C5';
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 0.75;
 
-        ctx.fillStyle = '#B5523B';
         for (let row = 0, py = y; py < y + h; row++, py += brickH) {
-            const offset = row % 2 === 0 ? 0 : -brickW / 2;
+            ctx.beginPath();
+            ctx.moveTo(x, py);
+            ctx.lineTo(x + w, py);
+
+            const offset = row % 2 === 0 ? 0 : brickW / 2;
             for (let px = x + offset; px < x + w; px += brickW) {
-                ctx.fillRect(px + mortar / 2, py + mortar / 2, brickW - mortar, brickH - mortar);
+                ctx.moveTo(px, py);
+                ctx.lineTo(px, py + brickH);
             }
+            ctx.stroke();
         }
     }
 
     drawSidingPattern(ctx, x, y, w, h) {
         const boardH = 14;
 
-        ctx.fillStyle = '#C9D6DF';
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 0.75;
 
-        for (let py = y; py < y + h; py += boardH) {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
-            ctx.fillRect(x, py + boardH - 3, w, 3);
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-            ctx.fillRect(x, py, w, 1);
+        ctx.beginPath();
+        for (let py = y + boardH; py < y + h; py += boardH) {
+            ctx.moveTo(x, py);
+            ctx.lineTo(x + w, py);
         }
+        ctx.stroke();
     }
 
-    drawShinglePattern(ctx, x, y, w, h) {
-        const shingleW = 24;
-        const shingleH = 14;
+    drawVerticalSidingPattern(ctx, x, y, w, h) {
+        const boardW = 14;
+        const battenW = 3;
 
-        ctx.fillStyle = '#4A3B35';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 0.75;
+
+        // Board-and-batten: each board joint is covered by a narrow batten strip
+        ctx.beginPath();
+        for (let px = x + boardW; px < x + w; px += boardW) {
+            ctx.moveTo(px - battenW / 2, y);
+            ctx.lineTo(px - battenW / 2, y + h);
+            ctx.moveTo(px + battenW / 2, y);
+            ctx.lineTo(px + battenW / 2, y + h);
+        }
+        ctx.stroke();
+    }
+
+    // Asphalt three-tab shingles: straight courses with staggered tab slots
+    drawShinglePattern(ctx, x, y, w, h) {
+        const tabW = 16;
+        const courseH = 10;
+        const slotH = 6;
+
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(x, y, w, h);
 
-        ctx.strokeStyle = '#2B211D';
-        ctx.lineWidth = 1;
-        for (let row = 0, py = y; py < y + h; row++, py += shingleH) {
-            const offset = row % 2 === 0 ? 0 : -shingleW / 2;
-            for (let px = x + offset; px < x + w; px += shingleW) {
-                ctx.fillStyle = (Math.floor(px / shingleW) + row) % 2 === 0 ? '#6B5A50' : '#5E4E45';
-                ctx.beginPath();
-                ctx.moveTo(px, py);
-                ctx.lineTo(px + shingleW, py);
-                ctx.lineTo(px + shingleW, py + shingleH - shingleW / 4);
-                ctx.quadraticCurveTo(px + shingleW / 2, py + shingleH + shingleW / 6, px, py + shingleH - shingleW / 4);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        for (let row = 0, py = y; py < y + h; row++, py += courseH) {
+            ctx.moveTo(x, py);
+            ctx.lineTo(x + w, py);
+
+            const offset = row % 2 === 0 ? 0 : tabW / 2;
+            for (let px = x + offset; px < x + w; px += tabW) {
+                ctx.moveTo(px, py + courseH - slotH);
+                ctx.lineTo(px, py + courseH);
             }
         }
+        ctx.stroke();
     }
 
     getRoofPoints() {
@@ -308,7 +339,7 @@ class DrawingElement {
         this.drawShinglePattern(ctx, this.x, this.y, this.width, this.height);
         ctx.restore();
 
-        ctx.strokeStyle = '#2B211D';
+        ctx.strokeStyle = '#000000';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(points[0].x, points[0].y);

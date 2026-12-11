@@ -13,7 +13,7 @@ class DimensionElement {
         this.measurementSystem = measurementSystem;
         this.selected = false;
         this.id = Date.now() + Math.random();
-        this.color = '#0066CC';
+        this.color = '#000000';
         this.textColor = '#000000';
         this.lineWidth = 1;
         this.arrowSize = 8;
@@ -73,11 +73,10 @@ class DimensionElement {
         const offset = 30; // Offset of dimension line from actual line
 
         // Calculate dimension line position (offset perpendicular to main line)
-        const perpAngle = angle + Math.PI / 2;
-        const dimX1 = this.x1 + offset * Math.sin(perpAngle);
-        const dimY1 = this.y1 - offset * Math.cos(perpAngle);
-        const dimX2 = this.x2 + offset * Math.sin(perpAngle);
-        const dimY2 = this.y2 - offset * Math.cos(perpAngle);
+        const dimX1 = this.x1 + offset * Math.sin(angle);
+        const dimY1 = this.y1 - offset * Math.cos(angle);
+        const dimX2 = this.x2 + offset * Math.sin(angle);
+        const dimY2 = this.y2 - offset * Math.cos(angle);
 
         // Draw extension lines
         ctx.strokeStyle = this.color;
@@ -252,7 +251,7 @@ class DimensionTool {
             return [this.closestPointOnSegment(point, { x: element.x, y: element.y }, end)];
         }
 
-        if (element.type === 'rectangle' || ['brick', 'siding', 'shingle'].includes(element.type)) {
+        if (element.type === 'rectangle' || ['brick', 'siding', 'vsiding', 'shingle'].includes(element.type)) {
             const left = Math.min(element.x, element.x + element.width);
             const right = Math.max(element.x, element.x + element.width);
             const top = Math.min(element.y, element.y + element.height);
@@ -334,7 +333,7 @@ class DimensionTool {
         tempDimension.color = originalColor;
 
         // Draw point indicators
-        ctx.fillStyle = this.firstPointSnapped ? '#16A34A' : '#0066CC';
+        ctx.fillStyle = this.firstPointSnapped ? '#16A34A' : '#000000';
         ctx.beginPath();
         ctx.arc(this.firstPoint.x, this.firstPoint.y, 5, 0, Math.PI * 2);
         ctx.fill();

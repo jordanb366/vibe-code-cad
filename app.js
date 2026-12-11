@@ -55,6 +55,10 @@ document.addEventListener('DOMContentLoaded', () => {
         updateElementCount();
     });
 
+    document.getElementById('printBtn').addEventListener('click', () => {
+        engine.printDrawing();
+    });
+
     document.getElementById('downloadBtn').addEventListener('click', () => {
         engine.downloadAsImage();
     });
@@ -130,11 +134,20 @@ document.addEventListener('DOMContentLoaded', () => {
             case 's':
                 if (!e.ctrlKey && !e.metaKey) selectTool('siding');
                 break;
+            case 't':
+                selectTool('vsiding');
+                break;
             case 'h':
                 selectTool('shingle');
                 break;
             case 'g':
                 selectTool('roof');
+                break;
+            case 'p':
+                if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    engine.printDrawing();
+                }
                 break;
             case 'delete':
             case 'backspace':
@@ -198,8 +211,9 @@ function updateCurrentTool(tool) {
         'dimension': 'Dimension',
         'eraser': 'Eraser',
         'brick': 'Brick',
-        'siding': 'Siding',
-        'shingle': 'Shingles',
+        'siding': 'Horizontal Siding',
+        'vsiding': 'Vertical Siding',
+        'shingle': 'Asphalt Shingles',
         'roof': 'Gable Roof'
     };
     document.getElementById('currentTool').textContent = toolNames[tool] || tool;

@@ -42,11 +42,14 @@
                     <button class="tool-btn" data-tool="brick" title="Brick (B)">
                         🧱 Brick
                     </button>
-                    <button class="tool-btn" data-tool="siding" title="Siding (S)">
-                        ☰ Siding
+                    <button class="tool-btn" data-tool="siding" title="Horizontal Siding (S)">
+                        ☰ Horizontal Siding
                     </button>
-                    <button class="tool-btn" data-tool="shingle" title="Shingles (H)">
-                        ◠ Shingles
+                    <button class="tool-btn" data-tool="vsiding" title="Vertical Siding (T)">
+                        ||| Vertical Siding
+                    </button>
+                    <button class="tool-btn" data-tool="shingle" title="Asphalt Shingles (H)">
+                        ▤ Asphalt Shingles
                     </button>
                     <button class="tool-btn" data-tool="roof" title="Gable Roof (G)">
                         ⌂ Gable Roof
@@ -79,7 +82,7 @@
                     </div>
                     <div class="property">
                         <label>Color:</label>
-                        <input type="color" id="colorPicker" value="#333333">
+                        <input type="color" id="colorPicker" value="#000000">
                     </div>
                 </div>
 
@@ -121,6 +124,7 @@
                     <button id="deleteBtn" class="action-btn">Delete Selected</button>
                     <button id="clearBtn" class="action-btn">Clear All</button>
                     <button id="undoBtn" class="action-btn">Undo</button>
+                    <button id="printBtn" class="action-btn">Print / Save PDF</button>
                     <button id="downloadBtn" class="action-btn">Download PNG</button>
                 </div>
             </aside>
@@ -158,8 +162,9 @@
                         <li><kbd>C</kbd> - Circle</li>
                         <li><kbd>E</kbd> - Eraser</li>
                         <li><kbd>B</kbd> - Brick (Elevation)</li>
-                        <li><kbd>S</kbd> - Siding (Elevation)</li>
-                        <li><kbd>H</kbd> - Shingles (Elevation)</li>
+                        <li><kbd>S</kbd> - Horizontal Siding (Elevation)</li>
+                        <li><kbd>T</kbd> - Vertical Siding (Elevation)</li>
+                        <li><kbd>H</kbd> - Asphalt Shingles (Elevation)</li>
                         <li><kbd>G</kbd> - Gable Roof (Elevation)</li>
                         <li><kbd>Del</kbd> - Delete selected</li>
                         <li><kbd>Z</kbd> - Undo</li>
